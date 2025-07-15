@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, redirect
+from flask import Flask, render_template, request, jsonify, redirect, Response
 import pandas as pd
 import openai
 from openai import OpenAI
@@ -9,12 +9,13 @@ import chromadb
 from chromadb.utils import embedding_functions
 from prompts import prebuilt_prompts
 from retriever import fetch_yahoo_data
+import json
+import math
 
 app = Flask(__name__)
 
 # OPENAI API KEY
 load_dotenv()
-print("LOADED API KEY:", os.getenv("OPENAI_API_KEY"))
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # Initialize ChromaDB and embedder
@@ -58,9 +59,25 @@ else:
 def home():
     return render_template('index.html')
 
+def load_clean_stocks():
+    df = pd.read_csv("calculations.csv")
+
+    # Convert to dictionary first
+    data = df.to_dict(orient="records")
+
+    # Clean every row: convert NaN/inf to None or ""
+    for row in data:
+        for k, v in row.items():
+            if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+                row[k] = None 
+    return data
+
+# SEARCH BAR
 @app.route('/get-stock-data')
 def get_stock_data():
+    stocks = load_clean_stocks()
     return jsonify(stocks)
+
 
 # TOP 12 STOCKS PAGE
 @app.route('/top12')
@@ -120,7 +137,11 @@ def stock_detail(stock_id):
         return render_template("stock_detail.html", stock=None)
 
     if stock_id in ai_cache:
-        ai_data = eval(ai_cache[stock_id]) if isinstance(ai_cache[stock_id], str) else ai_cache[stock_id]
+        cached = ai_cache[stock_id]
+        ai_data = json.loads(cached) if isinstance(cached, str) else cached
+        
+        yahoo_data = ai_data.get("yahoo_data", {})
+        price_history = yahoo_data.get("price_history", {"dates": [], "prices": []})
     else:
         # Retrieve the most relevant description using vector similarity
         try:
@@ -132,7 +153,6 @@ def stock_detail(stock_id):
         except Exception as e:
             summary_info = f"Error retrieving description: {e}"
 
-        # Fetch Yahoo Finance data
         # Fetch Yahoo Finance data
         try:
             yahoo_data = fetch_yahoo_data(stock_id)
@@ -169,7 +189,8 @@ def stock_detail(stock_id):
             ai_data = {
                 "analysis": ai_message,
                 "pros_cons": ai_proscons,
-                "summary": ai_summary
+                "summary": ai_summary,
+                "yahoo_data": price_history
             }
             ai_cache[stock_id] = ai_data
 
@@ -177,10 +198,15 @@ def stock_detail(stock_id):
                 writer = csv.writer(f)
                 if os.stat(CACHE_FILE).st_size == 0:
                     writer.writerow(["代號", "ai_response"])
-                writer.writerow([stock_id, ai_data])
-
+                writer.writerow([stock_id, json.dumps(ai_data, ensure_ascii=False)])
+                
         except Exception as e:
             ai_data = {"analysis": f"Error: {e}", "pros_cons": "N/A", "summary": "N/A"}
+
+
+    print("DEBUG - Price History:")
+    print("Dates:", price_history.get("dates"))
+    print("Prices:", price_history.get("prices"))
 
     return render_template(
         "stock_detail.html",

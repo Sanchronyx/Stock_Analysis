@@ -7,7 +7,7 @@ def prebuilt_prompts(stock_info, summary_info, yahoo_data):
     current_price = yahoo_data.get("currentPrice", stock_info.get("股價", "N/A"))
     live_summary = yahoo_data.get("summary", "N/A")
 
-    # Extract additional fields from calculations.csv
+    # Extract fields from calculations.csv
     five_year_yield = stock_info.get("五年均配息率", "N/A")
     dividend_this_year = stock_info.get("今年配息", "N/A")
     dividend_last_year = stock_info.get("去年配息", "N/A")
@@ -66,7 +66,7 @@ def prebuilt_prompts(stock_info, summary_info, yahoo_data):
     # Company overview generation
     description_prompt = f"""
     請針對以下公司撰寫一段完整的公司概覽，包括其所屬產業、商業模式、公司規模、市場定位、股東報酬政策與未來潛力：
-
+s
     - 名稱：{stock_info['名稱']}（代號 {stock_info['代號']}）
     - 所屬產業：{sector}
     - 公司簡介（資料庫）：{summary_info}

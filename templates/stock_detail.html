@@ -66,6 +66,44 @@
         <div class="section">
             <h4>📈 歷史股價走勢圖 (6個月)</h4>
             <div id="stock-chart" class="stock-chart"></div>
+            <canvas id="priceChart" height="100"></canvas>
+            <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+            <script>
+                const dates = {{ price_history.dates | tojson }};
+                const prices = {{ price_history.prices | tojson }};
+
+                if (dates.length > 0 && prices.length > 0) {
+                    const ctx = document.getElementById('priceChart').getContext('2d');
+                    new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: dates,
+                            datasets: [{
+                                label: '股價 (Stock Price)',
+                                data: prices,
+                                borderColor: '#44d7f7',
+                                fill: false,
+                                tension: 0.1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            scales: {
+                                x: {
+                                    ticks: {
+                                        maxTicksLimit: 6
+                                    }
+                                }
+                            },
+                            plugins: {
+                                legend: { display: false }
+                            }
+                        }
+                    });
+                } else {
+                    document.getElementById('stock-chart').innerHTML = "無法顯示股價走勢圖。";
+                }
+            </script>
         </div>
 
     {% else %}

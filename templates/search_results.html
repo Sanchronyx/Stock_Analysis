@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+
+{% block body %}
+    <h2>🔍 Search Results for “{{ query }}”</h2>
+
+    {% if results %}
+    <div class="list-group" style="max-width: 600px; margin: auto;">
+        {% for stock in results %}
+        <a href="/stock/{{ stock['代號'] }}" class="list-group-item list-group-item-action">
+            {{ stock['代號'] }} - {{ stock['名稱'] }}
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>No matching stocks found.</p>
+    {% endif %}
+{% endblock %}
