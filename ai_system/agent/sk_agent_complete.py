@@ -15,7 +15,10 @@ This should be integrated into gemini_stock_agent.py to replace the basic SK imp
 
 import logging
 import json
-from typing import Dict, Any, Optional, List
+from typing import TYPE_CHECKING, Dict, Any, Optional, List
+
+if TYPE_CHECKING:
+    from ..rag.data_provider_session import DataProviderSession
 from datetime import datetime
 from dataclasses import dataclass, field
 

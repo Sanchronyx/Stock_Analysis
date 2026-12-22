@@ -48,7 +48,7 @@ const PricePredictions: React.FC<PricePredictionsProps> = ({ stockId }) => {
       setError(null);
 
       const response = await axios.get(
-        `http://localhost:5000/api/taiwan-stocks/price-prediction/combined/${stockId}`
+        `/api/taiwan-stocks/price-prediction/combined/${stockId}`
       );
 
       setPredictions(response.data);

@@ -178,7 +178,7 @@ class ChromaVectorStore(BaseVectorStore):
                             logger.info(f"Query without filter succeeded. Filter {where_filter} may not match any documents.")
                             # Return empty since filter doesn't match
                             return []
-                        except:
+                        except Exception:
                             logger.error("Collection query failed even without filter. ChromaDB collection may be corrupted.")
                             return []
                     else:
@@ -276,5 +276,5 @@ class ChromaVectorStore(BaseVectorStore):
                 # Perform a dummy query to warm up
                 self.collection.query(query_texts=["warm up"], n_results=1)
                 logger.debug("ChromaDB warmed up")
-            except:
+            except Exception:
                 pass

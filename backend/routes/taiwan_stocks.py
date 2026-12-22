@@ -7,7 +7,7 @@ This module provides API endpoints for:
 3. Injecting external data into RAG system for better AI predictions
 """
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from datetime import datetime
 import logging
 
@@ -26,6 +26,8 @@ def discover_taiwan_stocks():
         logger.info("Discovering Taiwan stocks via external APIs...")
 
         # Get agent service
+        if not g.get("recommend"):
+            return jsonify({"error": "External data service unavailable"}), 503
         from ai_system.agent import get_agent_service
         agent_service = get_agent_service()
 
@@ -72,6 +74,8 @@ def enrich_stock_data(stock_id):
         logger.info(f"Enriching data for stock {stock_id} with external APIs...")
 
         # Get agent service
+        if not g.get("recommend"):
+            return jsonify({"error": "External data service unavailable"}), 503
         from ai_system.agent import get_agent_service
         agent_service = get_agent_service()
 
@@ -135,6 +139,8 @@ def get_external_data(stock_id):
         logger.info(f"Fetching external data for stock {stock_id}...")
 
         # Get agent service
+        if not g.get("recommend"):
+            return jsonify({"error": "External data service unavailable"}), 503
         from ai_system.agent import get_agent_service
         agent_service = get_agent_service()
 
@@ -207,49 +213,36 @@ def get_ai_price_prediction(stock_id):
     try:
         logger.info(f"Fetching AI price prediction for {stock_id}")
 
-        from ai_system.agent import get_agent_service
-        agent_service = get_agent_service()
-
-        if not agent_service:
+        if not g.get("recommend"):
             return jsonify({
                 "error": "AI agent not available",
                 "message": "AI prediction service is not initialized"
             }), 503
 
-        # Use the AI agent with RAG context for educational price prediction
-        import asyncio
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
+        query = f"基於所有可用數據（包括ML預測、技術指標、新聞和基本面），提供{stock_id}的教育性價格預測分析。請說明可能的價格走勢、關鍵因素和風險。"
+        result = g.recommend(stock_id, query, analysis_type="price_prediction")
+        if result.get("error") or not result.get("recommendation"):
+            return jsonify({"error": "AI prediction unavailable"}), 503
 
-        try:
-            query = f"基於所有可用數據（包括ML預測、技術指標、新聞和基本面），提供{stock_id}的教育性價格預測分析。請說明可能的價格走勢、關鍵因素和風險。"
-
-            result = loop.run_until_complete(
-                agent_service.process_user_query(query, stock_symbol=stock_id)
-            )
-
-            return jsonify({
-                "stock_id": stock_id,
-                "prediction_type": "ai_rag_based",
-                "prediction": {
-                    "analysis": result.get("analysis", ""),
-                    "data_sources": ["ML Models", "Technical Indicators", "News Sentiment", "Fundamental Data"],
-                    "educational_note": "此預測僅供教育參考，不構成投資建議。投資有風險，請謹慎評估。"
-                },
-                "timestamp": datetime.now().isoformat()
-            })
-
-        finally:
-            loop.close()
+        return jsonify({
+            "stock_id": stock_id,
+            "prediction_type": "ai_rag_based",
+            "prediction": {
+                "analysis": result["recommendation"],
+                "data_sources": result.get("rag_sources", []),
+                "educational_note": "此預測僅供教育參考，不構成投資建議。投資有風險，請謹慎評估。"
+            },
+            "timestamp": datetime.now().isoformat()
+        })
 
     except Exception as e:
-        logger.error(f"Error getting AI prediction: {e}")
+        logger.error(f"Error getting AI prediction: {type(e).__name__}")
         return jsonify({
-            "error": "Failed to get AI prediction",
-            "details": str(e)
+            "error": "Failed to get AI prediction"
         }), 500
 
 
+@taiwan_stocks_bp.route('/api/taiwan-stocks/price-prediction/combined/<stock_id>', methods=['GET'])
 @taiwan_stocks_bp.route('/price-prediction/combined/<stock_id>', methods=['GET'])
 def get_combined_price_prediction(stock_id):
     """
@@ -259,7 +252,6 @@ def get_combined_price_prediction(stock_id):
         logger.info(f"Fetching combined price predictions for {stock_id}")
 
         from services.yu_cheng_prediction import get_yu_cheng_service
-        from ai_system.agent import get_agent_service
 
         # Get ML prediction
         yu_cheng_service = get_yu_cheng_service()
@@ -267,32 +259,18 @@ def get_combined_price_prediction(stock_id):
 
         # Get AI prediction
         ai_prediction = {"available": False, "error": "AI service not initialized"}
-        agent_service = get_agent_service()
-
-        if agent_service:
+        recommend = g.get("recommend")
+        if recommend:
             try:
-                import asyncio
-                loop = asyncio.new_event_loop()
-                asyncio.set_event_loop(loop)
-
-                try:
-                    query = f"基於所有可用數據，提供{stock_id}的綜合價格預測分析（包括ML信號: {ml_prediction.get('signal', 'UNKNOWN')}）"
-
-                    result = loop.run_until_complete(
-                        agent_service.process_user_query(query, stock_symbol=stock_id)
-                    )
-
-                    ai_prediction = {
-                        "available": True,
-                        "analysis": result.get("analysis", "")
-                    }
-
-                finally:
-                    loop.close()
-
-            except Exception as e:
-                logger.warning(f"AI prediction failed: {e}")
-                ai_prediction = {"available": False, "error": str(e)}
+                query = f"基於所有可用數據，提供{stock_id}的綜合價格預測分析（包括ML信號: {ml_prediction.get('signal', 'UNKNOWN')}）"
+                result = recommend(stock_id, query, analysis_type="price_prediction")
+                if result.get("recommendation") and not result.get("error"):
+                    ai_prediction = {"available": True, "analysis": result["recommendation"]}
+                else:
+                    ai_prediction = {"available": False, "error": "AI prediction unavailable"}
+            except Exception as exc:
+                logger.warning("AI prediction failed (%s)", type(exc).__name__)
+                ai_prediction = {"available": False, "error": "AI prediction unavailable"}
 
         return jsonify({
             "stock_id": stock_id,
@@ -304,6 +282,5 @@ def get_combined_price_prediction(stock_id):
     except Exception as e:
         logger.error(f"Error getting combined predictions: {e}")
         return jsonify({
-            "error": "Failed to get combined predictions",
-            "details": str(e)
+            "error": "Failed to get combined predictions"
         }), 500

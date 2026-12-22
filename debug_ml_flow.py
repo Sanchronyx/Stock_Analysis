@@ -79,7 +79,7 @@ print(f"Vector store type: {type(vector_store).__name__}")
 try:
     vector_store.delete(filter={"symbol": STOCK_ID})
     print(f"[OK] Cleared existing data for {STOCK_ID}")
-except:
+except Exception:
     print(f"  (No existing data to clear)")
 
 # Index the documents

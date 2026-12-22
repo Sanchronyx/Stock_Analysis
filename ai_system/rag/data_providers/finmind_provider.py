@@ -548,7 +548,7 @@ class FinMindProvider(BaseDataProvider):
                         prev_income = float(income_data.iloc[-2]['value'])
                         if prev_income > 0:
                             ratios['earnings_growth'] = ((latest_income - prev_income) / prev_income) * 100
-                except:
+                except Exception:
                     pass
 
             # Extract key balance sheet metrics

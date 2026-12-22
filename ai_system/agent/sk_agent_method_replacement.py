@@ -131,7 +131,7 @@ async def _analyze_with_semantic_kernel(self, request, session=None):
                             import json
                             try:
                                 tool_args = json.loads(tool_args_raw)
-                            except:
+                            except Exception:
                                 tool_args = {"stock_symbol": request.stock_symbol}
                         else:
                             tool_args = tool_args_raw or {}

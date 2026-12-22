@@ -1,5 +1,5 @@
 import threading
-from flask import Flask, jsonify, request
+from flask import Flask, g, jsonify, request
 from flask_cors import CORS
 import pandas as pd
 import os
@@ -141,51 +141,46 @@ def register_routes(app):
 
 # Initialize unified AI Agent service (includes RAG internally) on startup
 def initialize_services():
-    """Initialize unified AI Agent service when the app starts"""
-    # Initialize AI agent with RAG integration
-    if AI_AGENT_AVAILABLE:
-        try:
-            import asyncio
-            from config.settings import config
+    """Return a callable only after the global agent has started."""
+    if not AI_AGENT_AVAILABLE:
+        return None
 
-            # Get Gemini API key and external API keys
-            gemini_key = config.GEMINI_API_KEY
-            marketstack_key = config.MARKET_STACK_API_KEY
+    import asyncio
+    from config.settings import config
 
-            if gemini_key:
-                logger.info("Initializing AI Agent service with Modular RAG integration...")
-                # Run async initialization in background
-                loop = asyncio.new_event_loop()
-                asyncio.set_event_loop(loop)
-                try:
-                    loop.run_until_complete(initialize_agent_service(
-                        gemini_key,
-                        marketstack_key=marketstack_key
-                    ))
-                    logger.info("AI Agent service (with Modular RAG + External APIs) initialized successfully!")
-                except Exception as agent_error:
-                    logger.error(f"AI Agent initialization failed: {agent_error}")
-                finally:
-                    loop.close()
-            else:
-                logger.warning("Gemini API key not found. AI Agent features will be disabled.")
-        except Exception as e:
-            logger.error(f"Failed to initialize AI Agent: {e}")
-    else:
-        logger.warning("AI Agent not available. All AI features will be disabled.")
+    if not config.GEMINI_API_KEY:
+        logger.warning("Gemini API key missing. AI features disabled.")
+        return None
+    try:
+        asyncio.run(initialize_agent_service(
+            config.GEMINI_API_KEY, marketstack_key=config.MARKET_STACK_API_KEY
+        ))
+    except Exception as exc:
+        logger.error("AI initialization failed (%s)", type(exc).__name__)
+        return None
+    return sync_get_recommendation
+
 
 _services_lock = threading.Lock()
 _services_initialized = False
+_recommend = None
+
+
 def ensure_services_initialized():
-    global _services_initialized
-    if os.getenv('SKIP_RAG_INIT') == '1' or _services_initialized:
+    global _services_initialized, _recommend
+    g.recommend = None
+    if os.getenv('SKIP_RAG_INIT') == '1':
         return
-    with _services_lock:
-        if not _services_initialized:
-            initialize_services()
-            _services_initialized = True
+    if not _services_initialized:
+        with _services_lock:
+            if not _services_initialized:
+                _recommend = initialize_services()
+                _services_initialized = True
+    g.recommend = _recommend
+
+
 app = create_app()
 # Stock utility functions moved to services/stock_service.py
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host=os.getenv('HOST', '127.0.0.1'), port=int(os.getenv('PORT', '5000')), debug=False)

@@ -1,0 +1,6 @@
+-r requirements-ai.txt
+# Default modular retrieval providers. The embedding model downloads on first use.
+chromadb>=0.5,<1
+langchain-huggingface>=0.1,<0.2
+sentence-transformers>=3,<4
+langchain-google-genai>=2.0,<2.1

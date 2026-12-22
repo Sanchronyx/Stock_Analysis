@@ -6,7 +6,7 @@ import Calculator from './pages/Calculator'
 import StockList from './pages/StockList'
 import Top12 from './pages/Top12'
 import StockDetail from './pages/StockDetail'
-import History from './pages/History'
+import HistoryPage from './pages/History'
 import Login from './pages/Login'
 import Register from './pages/Register'
 
@@ -27,7 +27,7 @@ function App() {
               <Route path="/stock-list" element={<StockList />} />
               <Route path="/top12" element={<Top12 />} />
               <Route path="/stock/:stockId" element={<StockDetail />} />
-              <Route path="/history" element={<History />} />
+              <Route path="/history" element={<HistoryPage />} />
             </Routes>
           </Layout>
         </AuthGuard>

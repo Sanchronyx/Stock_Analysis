@@ -21,7 +21,7 @@ interface HistoryResponse {
 
 // Create axios instance with auth token
 const api = axios.create({
-  baseURL: 'http://localhost:5000',
+  baseURL: '',
   timeout: 10000,
 })
 
@@ -37,7 +37,7 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 )
 
-const History = () => {
+const HistoryPage = () => {
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -228,4 +228,4 @@ const History = () => {
   )
 }
 
-export default History
+export default HistoryPage

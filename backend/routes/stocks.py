@@ -4,7 +4,7 @@ Stock Data Routes
 Provides endpoints for fetching and displaying stock information.
 """
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 import logging
 from datetime import datetime, timezone, timedelta
 from services.stock_service import get_available_stocks, format_stock_data
@@ -14,6 +14,16 @@ from services.twse_api import get_twse_service
 logger = logging.getLogger(__name__)
 
 stocks_bp = Blueprint('stocks', __name__)
+
+
+def parse_volume(value):
+    """Normalize raw share counts and abbreviated display values for sorting."""
+    text = str(value).lower().replace(',', '').removesuffix('shares').strip()
+    multiplier = {'k': 1000, 'm': 1000000, 'b': 1000000000}.get(text[-1:], 1)
+    try:
+        return float(text[:-1] if multiplier != 1 else text) * multiplier
+    except ValueError:
+        return 0
 
 
 @stocks_bp.route('/api/get-stock-data', methods=['GET'])
@@ -34,6 +44,14 @@ def get_stock_data():
 @stocks_bp.route('/api/stock-list', methods=['GET'])
 def get_stock_list():
     """Get paginated stock list with sorting"""
+    page = request.args.get('page', '1')
+    try:
+        page = int(page)
+        if page < 1:
+            raise ValueError
+    except ValueError:
+        return jsonify({"error": "page must be a positive integer"}), 400
+
     try:
         df = get_available_stocks()
         if df.empty:
@@ -45,7 +63,6 @@ def get_stock_list():
             })
 
         # Get query parameters
-        page = int(request.args.get('page', 1))
         sort_by = request.args.get('sort_by', 'rank')
         order = request.args.get('order', 'asc')
         per_page = 50
@@ -61,7 +78,7 @@ def get_stock_list():
                     try:
                         val = str(x).replace('NT$', '').replace(',', '').strip()
                         return float(val) if val and val != '-' else 0
-                    except:
+                    except (TypeError, ValueError):
                         return 0
                 df['_sort_price'] = df['stock_price'].apply(parse_price)
                 df = df.sort_values(by='_sort_price', ascending=ascending)
@@ -72,19 +89,12 @@ def get_stock_list():
                     try:
                         val = str(x).replace('%', '').replace('+', '').strip()
                         return float(val) if val and val != '-' else 0
-                    except:
+                    except (TypeError, ValueError):
                         return 0
                 df['_sort_change'] = df['price_change'].apply(parse_change)
                 df = df.sort_values(by='_sort_change', ascending=ascending)
                 df = df.drop(columns=['_sort_change'])
             elif sort_by == 'volume':
-                # Extract numeric value from volume string
-                def parse_volume(x):
-                    try:
-                        val = str(x).replace(',', '').strip()
-                        return float(val) if val and val != '-' else 0
-                    except:
-                        return 0
                 df['_sort_volume'] = df['volume'].apply(parse_volume)
                 df = df.sort_values(by='_sort_volume', ascending=ascending)
                 df = df.drop(columns=['_sort_volume'])
@@ -122,13 +132,7 @@ def get_top12():
 
         # Sort by trading volume (most actively traded stocks)
         # Convert volume string to numeric for sorting
-        def parse_top12_volume(x):
-            try:
-                val = str(x).replace(',', '').replace('K', '000').replace('M', '000000').replace('shares', '').strip()
-                return float(val) if val and val != '-' else 0
-            except:
-                return 0
-        df['volume_numeric'] = df['volume'].apply(parse_top12_volume)
+        df['volume_numeric'] = df['volume'].apply(parse_volume)
 
         # Get top 12 by volume
         top_df = df.nlargest(12, 'volume_numeric')
@@ -152,12 +156,7 @@ def get_top12():
 def get_stock_detail(stock_id):
     """Get detailed stock information with TWSE real-time data"""
     try:
-        # Import here to avoid circular dependency
-        try:
-            from app import AI_AGENT_AVAILABLE, sync_get_recommendation
-        except:
-            AI_AGENT_AVAILABLE = False
-            sync_get_recommendation = None
+        sync_get_recommendation = g.get("recommend")
 
         df = get_available_stocks()
         if df.empty:
@@ -193,10 +192,10 @@ def get_stock_detail(stock_id):
                 volume_str = twse_stock.get('TradeVolume', '0')
 
                 try:
-                    high = float(highest_price.replace(',', '')) if highest_price else 0
-                    low = float(lowest_price.replace(',', '')) if lowest_price else 0
-                    volume = int(volume_str.replace(',', '')) if volume_str else 0
-                except:
+                    high = float(str(highest_price).replace(',', '')) if highest_price else 0
+                    low = float(str(lowest_price).replace(',', '')) if lowest_price else 0
+                    volume = int(str(volume_str).replace(',', '')) if volume_str else 0
+                except (TypeError, ValueError):
                     high = 0
                     low = 0
                     volume = 0
@@ -274,7 +273,7 @@ def get_stock_detail(stock_id):
 
         if not ai_analysis:
             # Generate new AI analysis using AI Agent with RAG integration
-            if AI_AGENT_AVAILABLE and sync_get_recommendation:
+            if sync_get_recommendation:
                 # Investment Recommendation (JSON format for stable parsing)
                 # Get current price from stock_data
                 current_price_str = stock_data.get('stock_price', 'NT$0.00')
@@ -321,7 +320,7 @@ def get_stock_detail(stock_id):
                         ai_summary="",
                         ai_investment_advice=ai_analysis.get("ai_response", ""),
                         ai_pros_cons="",
-                        model_used="gemini-2.5-flash-lite",
+                        model_used=current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
                         data_sources={"csv_data": True, "yahoo_finance": True, "trading_signals": True, "rag": True}
                     )
                 else:

@@ -40,7 +40,7 @@ def compare_methods():
             if 'currentPrice' in info_property and 'currentPrice' in info_method:
                 print(f"   .info currentPrice: {info_property.get('currentPrice')}")
                 print(f"   get_info() currentPrice: {info_method.get('currentPrice')}")
-    except:
+    except Exception:
         print("   [INFO] Could not compare")
 
     print("\n4. Recommendation:")

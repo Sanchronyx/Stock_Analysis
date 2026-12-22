@@ -83,7 +83,7 @@ class ModularRAGService:
 
                     # LLM (Gemini)
                     "llm.provider": "gemini",
-                    "llm.model": "gemini-2.5-flash-lite",
+                    "llm.model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
                     "llm.temperature": 0.1,
 
                     # Aggregation

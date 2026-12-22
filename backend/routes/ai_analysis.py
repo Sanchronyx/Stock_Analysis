@@ -4,7 +4,7 @@ AI Analysis Routes
 Provides AI-powered stock analysis, recommendations, and predictions using RAG + Gemini.
 """
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from datetime import datetime
 import logging
 import json
@@ -40,25 +40,27 @@ logger = logging.getLogger(__name__)
 ai_analysis_bp = Blueprint('ai_analysis', __name__)
 
 
+def _billing_error(result):
+    detail = str(result.get("error", "")).lower()
+    return bool(re.search(r"\b402\b", detail)) or "billing" in detail or "payment required" in detail
+
+
+def _billing_response():
+    return jsonify({
+        "error": "provider_billing_limit",
+        "message": "Gemini generation unavailable. Check the API project's billing and credits."
+    }), 503
+
+
 @ai_analysis_bp.route('/api/regenerate/<stock_id>', methods=['POST'])
 def regenerate_ai(stock_id):
     """Regenerate AI insight for a stock using AI Agent"""
     try:
-        # Import here to avoid circular dependency
-        try:
-            from app import AI_AGENT_AVAILABLE, sync_get_recommendation
-        except:
-            AI_AGENT_AVAILABLE = False
-            sync_get_recommendation = None
+        sync_get_recommendation = g.get("recommend")
 
         logger.info(f"Regenerating AI insight for stock {stock_id}")
 
-        db_service = get_stock_analysis_db()
-
-        # Invalidate database cache first
-        db_service.invalidate_cache(stock_id)
-
-        if AI_AGENT_AVAILABLE and sync_get_recommendation:
+        if sync_get_recommendation:
             # Get real-time stock price from TWSE MIS API
             from services.twse_api import get_twse_service
             twse_service = get_twse_service()
@@ -131,6 +133,8 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
 
                 # Execute unified query with stock_analysis type
                 analysis_result = sync_get_recommendation(stock_id, unified_query, session=session, analysis_type="stock_analysis")
+                if _billing_error(analysis_result):
+                    return _billing_response()
 
                 # Log query metrics with RAG retrieval results
                 if query_metrics and analysis_result.get('rag_sources'):
@@ -155,13 +159,13 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
                     }
 
                     # Save new analysis to database
-                    db_service.save_stock_analysis(
+                    get_stock_analysis_db().save_stock_analysis(
                         stock_id=stock_id,
                         stock_name=stock_data.get('stock_name', ''),
                         ai_summary="",
                         ai_investment_advice=new_analysis.get("ai_response", ""),
                         ai_pros_cons="",
-                        model_used="gemini-2.5-flash-lite",
+                        model_used=current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
                         data_sources={"csv_data": True, "yahoo_finance": True, "trading_signals": True, "rag": True, "regenerated": True}
                     )
 
@@ -172,7 +176,7 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
                 else:
                     return jsonify({
                         "message": "AI Agent error",
-                        "error": analysis_result.get('error')
+                        "error": "Failed to regenerate analysis"
                     }), 500
             else:
                 return jsonify({"error": "Stock not found"}), 404
@@ -183,7 +187,7 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
             }), 503
 
     except Exception as e:
-        logger.error(f"Error in regenerate_ai: {e}")
+        logger.error(f"Error in regenerate_ai: {type(e).__name__}")
         return jsonify({"error": "Failed to regenerate AI insight"}), 500
 
 
@@ -191,16 +195,11 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
 def get_taiwan_stock_recommendation(stock_id):
     """Get AI-powered Taiwan stock recommendation with 3-day price prediction"""
     try:
-        # Import here to avoid circular dependency
-        try:
-            from app import AI_AGENT_AVAILABLE, sync_get_recommendation
-        except:
-            AI_AGENT_AVAILABLE = False
-            sync_get_recommendation = None
+        sync_get_recommendation = g.get("recommend")
 
         logger.info(f"Getting Taiwan stock recommendation for {stock_id}")
 
-        if not AI_AGENT_AVAILABLE or not sync_get_recommendation:
+        if not sync_get_recommendation:
             return jsonify({
                 "error": "AI Agent not available",
                 "recommendation": "AI recommendations temporarily unavailable"
@@ -272,6 +271,8 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
 
         # Get AI agent recommendation with unified stock_analysis type
         recommendation_result = sync_get_recommendation(stock_id, taiwan_query, session=session, analysis_type="stock_analysis")
+        if _billing_error(recommendation_result):
+            return _billing_response()
 
         # Log query metrics with RAG retrieval results
         if query_metrics and recommendation_result.get('rag_sources'):
@@ -288,21 +289,18 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
             session_stats = session.get_stats()
             logger.info(f"Session stats for {stock_id}: {session_stats}")
 
-        logger.debug(f"Recommendation result for {stock_id}: {recommendation_result}")
 
         if recommendation_result.get('error'):
-            logger.error(f"AI recommendation error: {recommendation_result['error']}")
             # Check for quota error
             error_detail = recommendation_result.get('error', '')
             if "429" in str(error_detail) or "quota" in str(error_detail).lower():
                 return jsonify({
                     "error": "quota_exceeded",
-                    "recommendation": "⚠️ OpenAI API 配額已用完，請稍後再試。系統暫時無法生成 AI 投資建議，但基本股票資訊仍可正常使用。",
+                    "recommendation": "⚠️ Gemini API 配額已用完，請稍後再試。系統暫時無法生成 AI 投資建議，但基本股票資訊仍可正常使用。",
                     "message": "API quota exceeded - please try again later"
                 }), 200  # Return 200 so frontend can display the message
             return jsonify({
-                "error": "Failed to generate recommendation",
-                "details": error_detail
+                "error": "Failed to generate recommendation"
             }), 500
 
         # Format response for Taiwan stock context
@@ -322,10 +320,9 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
         return jsonify(response)
 
     except Exception as e:
-        logger.error(f"Error in Taiwan stock recommendation: {e}")
+        logger.error(f"Error in Taiwan stock recommendation: {type(e).__name__}")
         return jsonify({
-            "error": "Failed to generate Taiwan stock recommendation",
-            "details": str(e)
+            "error": "Failed to generate Taiwan stock recommendation"
         }), 500
 
 
@@ -333,16 +330,11 @@ Review ML model predictions and market sentiment. Recommend BUY, HOLD, or WAIT w
 def get_taiwan_stock_prediction(stock_id):
     """Get next-day price prediction for Taiwan stock"""
     try:
-        # Import here to avoid circular dependency
-        try:
-            from app import AI_AGENT_AVAILABLE, sync_get_recommendation
-        except:
-            AI_AGENT_AVAILABLE = False
-            sync_get_recommendation = None
+        sync_get_recommendation = g.get("recommend")
 
         logger.info(f"Getting next-day price prediction for Taiwan stock {stock_id}")
 
-        if not AI_AGENT_AVAILABLE or not sync_get_recommendation:
+        if not sync_get_recommendation:
             return jsonify({
                 "error": "AI Agent not available",
                 "prediction": "Educational price scenarios temporarily unavailable"
@@ -401,6 +393,8 @@ Evaluate support and resistance levels. Provide specific predicted price target 
 
         # Get AI prediction using sync_get_recommendation with unified stock_analysis type
         prediction_result = sync_get_recommendation(stock_id, prediction_query, session=session, analysis_type="stock_analysis")
+        if _billing_error(prediction_result):
+            return _billing_response()
 
         # Log session statistics
         if session:
@@ -408,10 +402,8 @@ Evaluate support and resistance levels. Provide specific predicted price target 
             logger.info(f"Session stats for {stock_id}: {session_stats}")
 
         if prediction_result.get('error'):
-            error_detail = prediction_result.get('error', '')
             return jsonify({
-                "error": "Failed to generate educational scenario",
-                "details": error_detail
+                "error": "Failed to generate educational scenario"
             }), 500
 
         # Parse unified JSON response
@@ -454,7 +446,7 @@ Evaluate support and resistance levels. Provide specific predicted price target 
                         three_day_prediction = f"NT${three_day_numeric:.2f}"
                         logger.info(f"Calculated fallback 3-day prediction for {stock_id}: {three_day_prediction} (based on 1-day change: {one_day_change:.2%})")
                     except (ValueError, AttributeError) as e:
-                        logger.warning(f"Could not calculate fallback 3-day prediction for {stock_id}: {e}")
+                        logger.warning(f"Could not calculate fallback 3-day prediction for {stock_id}: {type(e).__name__}")
                         three_day_prediction = 'N/A'
 
                 logger.info(f"Final prices for {stock_id} - Current: {current_price_from_ai}, Next-day: {next_day_prediction}, 3-day: {three_day_prediction}")
@@ -488,15 +480,13 @@ Evaluate support and resistance levels. Provide specific predicted price target 
                 }), 500
 
         except Exception as e:
-            logger.warning(f"Failed to parse prediction JSON: {e}")
+            logger.warning(f"Failed to parse prediction JSON: {type(e).__name__}")
             return jsonify({
-                "error": "Failed to parse educational scenario",
-                "details": str(e)
+                "error": "Failed to parse educational scenario"
             }), 500
 
     except Exception as e:
-        logger.error(f"Error in Taiwan stock prediction: {e}")
+        logger.error(f"Error in Taiwan stock prediction: {type(e).__name__}")
         return jsonify({
-            "error": "Failed to generate Taiwan stock educational scenario",
-            "details": str(e)
+            "error": "Failed to generate Taiwan stock educational scenario"
         }), 500

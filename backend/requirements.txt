@@ -1,6 +1,8 @@
 Flask==2.3.3
 Flask-CORS==4.0.0
 pandas==2.1.1
+# pandas 2.1.1 wheels use the NumPy 1.x ABI.
+numpy>=1.26,<2
 python-dotenv==1.0.0
 gunicorn==21.2.0
 yfinance==0.2.28

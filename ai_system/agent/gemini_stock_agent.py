@@ -77,6 +77,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
         self.gemini_api_key = gemini_api_key
         self.modular_rag_service = modular_rag_service
         self.config = config
+        self.model_name = getattr(config, "GEMINI_MODEL", "gemini-2.5-flash-lite")
         self.model = None
         self.is_initialized = False
 
@@ -99,7 +100,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
 
             # Always configure direct Gemini (used for RAG-only mode or fallback)
             genai.configure(api_key=self.gemini_api_key)
-            self.model = genai.GenerativeModel('gemini-2.5-flash-lite')
+            self.model = genai.GenerativeModel(self.model_name)
 
             # If Semantic Kernel is enabled, initialize kernel and plugins
             if self.use_semantic_kernel:
@@ -128,7 +129,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
             # Add Google AI chat completion service
             service_id = "gemini"
             self.chat_service = GoogleAIChatCompletion(
-                gemini_model_id="gemini-2.0-flash-exp",
+                gemini_model_id=self.model_name,
                 api_key=self.gemini_api_key,
                 service_id=service_id
             )
@@ -238,7 +239,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
                 return await self._analyze_with_rag_only(request, session)
 
         except Exception as e:
-            logger.error(f"Error in stock analysis: {e}")
+            logger.error(f"Error in stock analysis: {type(e).__name__}")
             return {
                 "error": str(e),
                 "status": "failed",
@@ -392,7 +393,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
                                 import json
                                 try:
                                     tool_args = json.loads(tool_args_raw)
-                                except:
+                                except Exception:
                                     tool_args = {"stock_symbol": request.stock_symbol}
                             else:
                                 tool_args = tool_args_raw or {}
@@ -661,7 +662,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
             "question_answering": True,
             "modular_rag_enabled": self.modular_rag_service is not None,
             "ai_provider": "gemini",
-            "model": "gemini-2.5-flash-lite"
+            "model": self.model_name
         }
 
     async def get_system_status(self) -> Dict[str, Any]:
@@ -674,7 +675,7 @@ class GeminiStockAgent(CompleteSKAgentMixin):
         return {
             "agent_initialized": self.is_initialized,
             "ai_provider": "gemini",
-            "model": "gemini-2.5-flash-lite",
+            "model": self.model_name,
             "modular_rag_available": self.modular_rag_service is not None,
             "semantic_kernel_enabled": self.use_semantic_kernel,
             "capabilities": self.get_available_capabilities()

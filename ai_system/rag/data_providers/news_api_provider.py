@@ -12,6 +12,12 @@ import os
 import requests
 from datetime import datetime, timedelta
 
+from .base_provider import BaseDataProvider
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 # Try to import TextBlob for sentiment analysis
 try:
     from textblob import TextBlob
@@ -19,12 +25,6 @@ try:
 except ImportError:
     TEXTBLOB_AVAILABLE = False
     logger.warning("TextBlob not available - sentiment analysis disabled. Install with: pip install textblob")
-
-from .base_provider import BaseDataProvider
-import logging
-
-logger = logging.getLogger(__name__)
-
 
 class NewsAPIProvider(BaseDataProvider):
     """News API provider for stock-related news"""

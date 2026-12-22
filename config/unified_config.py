@@ -202,12 +202,6 @@ class UnifiedConfig:
 
     def _validate_configuration(self):
         """Validate critical configuration settings."""
-        validation_results = self.validate_api_keys()
-
-        # Check if at least one AI provider is available
-        if not validation_results.get('openai') and not validation_results.get('gemini'):
-            raise ValueError("At least one AI provider (OpenAI or Gemini) must be configured")
-
         # Validate Flask secret key (REQUIRED - no default for security)
         if not self.SECRET_KEY:
             raise ValueError("SECRET_KEY environment variable must be set - no default allowed for security. Generate one with: python -c 'import secrets; print(secrets.token_hex(32))'")
@@ -243,42 +237,42 @@ class UnifiedConfig:
         try:
             key = self.OPENAI_API_KEY
             validation_results['openai'] = bool(key and key != 'your_openai_api_key_here')
-        except:
+        except Exception:
             validation_results['openai'] = False
 
         # Gemini validation
         try:
             key = self.GEMINI_API_KEY
             validation_results['gemini'] = bool(key and key != 'your_gemini_api_key_here')
-        except:
+        except Exception:
             validation_results['gemini'] = False
 
         # News API validation
         try:
             key = self.NEWS_API_KEY
             validation_results['news'] = bool(key and key != 'your_news_api_key_here')
-        except:
+        except Exception:
             validation_results['news'] = False
 
         # MarketStack validation (optional - provider disabled)
         try:
             key = self.MARKET_STACK_API_KEY
             validation_results['marketstack'] = bool(key and key != 'your_marketstack_api_key_here')
-        except:
+        except Exception:
             validation_results['marketstack'] = False
 
         # FRED validation
         try:
             key = self.FRED_API_KEY
             validation_results['fred'] = bool(key and key != 'your_fred_api_key_here')
-        except:
+        except Exception:
             validation_results['fred'] = False
 
         # FinMind validation
         try:
             key = self.FINMIND_API_TOKEN
             validation_results['finmind'] = bool(key and key != 'your_finmind_token_here')
-        except:
+        except Exception:
             validation_results['finmind'] = False
 
         return validation_results

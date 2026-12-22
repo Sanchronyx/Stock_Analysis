@@ -181,7 +181,7 @@ class YuChengPredictionService:
                     if not df.empty:
                         signal = df.iloc[-1].get('signal', 'HOLD')
                         votes[signal] = votes.get(signal, 0) + 1
-                except:
+                except Exception:
                     pass
 
         return {

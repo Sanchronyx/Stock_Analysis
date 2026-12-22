@@ -196,7 +196,8 @@ class AgentIntegrationService:
 
             result = await self.agent.get_investment_recommendation(stock_symbol, user_context, session=session, analysis_type=analysis_type)
 
-            logger.info(f"{analysis_type} generated successfully")
+            if not result.get("error"):
+                logger.info(f"{analysis_type} generated successfully")
             return result
 
         except Exception as e:
@@ -360,13 +361,14 @@ async def initialize_agent_service(gemini_api_key: str, marketstack_key: Optiona
     try:
         logger.info("Initializing global agent integration service with Gemini...")
 
-        _agent_integration_service = AgentIntegrationService(
+        service = AgentIntegrationService(
             gemini_api_key=gemini_api_key,
             marketstack_key=marketstack_key,
             alphavantage_key=alphavantage_key,
             finnhub_key=finnhub_key
         )
-        await _agent_integration_service.initialize()
+        await service.initialize()
+        _agent_integration_service = service
 
         logger.info("Global agent integration service initialized successfully with Gemini")
         return _agent_integration_service

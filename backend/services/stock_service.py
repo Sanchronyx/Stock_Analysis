@@ -33,13 +33,13 @@ def get_available_stocks():
 
             # Calculate change percentage
             try:
-                price_float = float(closing_price.replace(',', ''))
-                change_float = float(change.replace(',', ''))
-                if price_float > 0:
+                price_float = float(str(closing_price).replace(',', ''))
+                change_float = float(str(change).replace(',', ''))
+                if price_float > 0 and price_float > change_float:
                     change_pct = (change_float / (price_float - change_float)) * 100
                 else:
                     change_pct = 0
-            except:
+            except ValueError:
                 change_pct = 0
 
             available_stocks.append({

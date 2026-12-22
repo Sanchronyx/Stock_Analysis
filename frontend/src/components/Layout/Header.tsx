@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Home, LogOut, User, History } from 'lucide-react'
+import { Home, LogOut, User, History as HistoryIcon } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import SearchBar from './SearchBar'
 import { authUtils } from '../../services/auth'
@@ -95,7 +95,7 @@ const Header = () => {
                       onClick={() => setIsDropdownOpen(false)}
                       className="flex items-center space-x-2 px-4 py-2 text-gray-700 hover:bg-gray-100 transition-colors duration-200"
                     >
-                      <History className="w-4 h-4" />
+                      <HistoryIcon className="w-4 h-4" />
                       <span>View History</span>
                     </Link>
                   </div>
