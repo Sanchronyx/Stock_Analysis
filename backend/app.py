@@ -1,3 +1,4 @@
+import threading
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 import pandas as pd
@@ -114,6 +115,7 @@ def create_app(config_class=None):
 
     # Register routes
     register_routes(app)
+    app.before_request(ensure_services_initialized)
 
     return app
 
@@ -172,15 +174,17 @@ def initialize_services():
     else:
         logger.warning("AI Agent not available. All AI features will be disabled.")
 
-# Create the Flask app instance
+_services_lock = threading.Lock()
+_services_initialized = False
+def ensure_services_initialized():
+    global _services_initialized
+    if os.getenv('SKIP_RAG_INIT') == '1' or _services_initialized:
+        return
+    with _services_lock:
+        if not _services_initialized:
+            initialize_services()
+            _services_initialized = True
 app = create_app()
-
-# Call initialization when module is loaded (skip in testing and reloader)
-# Only initialize in the main process, not in Flask's reloader child process
-if os.getenv('SKIP_RAG_INIT') != '1' and os.getenv('WERKZEUG_RUN_MAIN') == 'true':
-    with app.app_context():
-        initialize_services()
-
 # Stock utility functions moved to services/stock_service.py
 
 if __name__ == '__main__':

@@ -5,7 +5,6 @@ import {
   RefreshCw,
   Lightbulb,
   TrendingUp,
-  AlertTriangle,
   DollarSign,
   Percent,
   BarChart3
