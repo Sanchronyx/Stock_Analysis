@@ -1,0 +1,57 @@
+{
+  "display_names": {
+    "stock_id": "代號",
+    "stock_name": "名稱",
+    "stock_price": "股價",
+    "dividend_yield": "漲跌幅",
+    "estimated_yield": "成交量",
+    "last_year_eps_yield": "當日區間",
+    "estimated_eps": "預估EPS",
+    "last_year_eps": "去年EPS",
+    "this_year_dividend": "今年配息",
+    "last_year_dividend": "去年配息",
+    "five_year_avg_dividend": "五年均配息率",
+    "shares_outstanding": "股數（張）",
+    "rank": "Rank"
+  },
+  "api_field_mapping": {
+    "代號": "stock_id",
+    "名稱": "stock_name",
+    "股價": "stock_price",
+    "漲跌幅": "dividend_yield",
+    "成交量": "estimated_yield",
+    "當日區間": "last_year_eps_yield",
+    "預估EPS": "estimated_eps",
+    "去年EPS": "last_year_eps",
+    "今年配息": "this_year_dividend",
+    "去年配息": "last_year_dividend",
+    "五年均配息率": "five_year_avg_dividend",
+    "股數（張）": "shares_outstanding",
+    "Rank": "rank"
+  },
+  "frontend_display": {
+    "stock_id": "代號",
+    "stock_name": "名稱",
+    "stock_price": "股價",
+    "dividend_yield": "漲跌幅",
+    "estimated_yield": "成交量",
+    "last_year_eps_yield": "當日區間"
+  },
+  "required_fields": [
+    "stock_id",
+    "stock_name", 
+    "stock_price",
+    "dividend_yield",
+    "estimated_yield",
+    "last_year_eps_yield"
+  ],
+  "optional_fields": [
+    "estimated_eps",
+    "last_year_eps",
+    "this_year_dividend",
+    "last_year_dividend",
+    "five_year_avg_dividend",
+    "shares_outstanding",
+    "rank"
+  ]
+}
